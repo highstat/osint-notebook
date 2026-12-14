@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{{script_hash}}'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-{{script_hash}}'; base-uri 'none'; form-action 'none'"
     />
     <title>{{case}} · Relationship graph</title>
     <style>
@@ -378,6 +378,66 @@
         text-align: center;
         color: var(--sub);
       }
+      #photoJump {
+        color: var(--ink);
+        font-size: 13px;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      #photoGallery {
+        border-top: 1px solid var(--line);
+        padding: 16px 22px 24px;
+        background: white;
+      }
+      .photos {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+        gap: 14px;
+        margin-top: 12px;
+      }
+      .photos:empty { display: none; }
+      .photos button {
+        min-width: 0;
+        color: var(--sub);
+        font-size: 12px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .photos img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 4/3;
+        object-fit: contain;
+        border: 1px solid var(--line);
+        box-sizing: border-box;
+        background: #f8f9fa;
+        border-radius: 8px;
+        margin-bottom: 6px;
+      }
+      .photos button:hover img { border-color: var(--sub); }
+      #viewer {
+        width: min(900px, 94vw);
+        max-height: 94dvh;
+        box-sizing: border-box;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        color: var(--ink);
+        overflow-wrap: anywhere;
+      }
+      #viewer::backdrop { background: rgb(12 16 22 / 52%); }
+      #viewer img {
+        display: block;
+        width: 100%;
+        height: min(60dvh, 650px);
+        object-fit: contain;
+        margin: 12px 0;
+      }
+      #viewer button { min-height: 36px; padding: 0 8px; }
+      #viewer button:hover { text-decoration: underline; }
+      #photoHash { display: block; color: var(--sub); font-size: 12px; }
+      #photoSources { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
       @media (max-width: 530px) {
         .standalone header,
         .standalone #inspect {
@@ -421,6 +481,7 @@
       <div class="headline">
         <h1>{{case}}</h1>
         <span id="counts"></span>
+        <a href="#photoGallery" id="photoJump" hidden></a>
       </div>
       <div class="search">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -474,6 +535,7 @@
           <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg>
         </button>
       </div>
+      <div id="nodePhotos" class="photos"></div>
       <div id="trail"></div>
       <div id="links"></div>
       <details>
@@ -481,13 +543,31 @@
         <div id="facts"></div>
       </details>
     </section>
+    <section id="photoGallery" hidden aria-labelledby="photoHeading">
+      <h2 id="photoHeading">Evidence images</h2>
+      <div class="photos" id="photos"></div>
+    </section>
+    <dialog id="viewer" aria-labelledby="photoTitle">
+      <div class="row">
+        <h2 id="photoTitle"></h2>
+        <button id="photoClose" autofocus>Close</button>
+      </div>
+      <img id="photoFull" alt="" />
+      <div class="row">
+        <button id="photoPrev">Previous</button>
+        <span id="photoNumber" aria-live="polite"></span>
+        <button id="photoNext">Next</button>
+      </div>
+      <code id="photoHash"></code>
+      <div id="photoSources"></div>
+    </dialog>
     <div id="data" hidden>{{data}}</div>
     <script type="module">
       const $ = (selector) => document.querySelector(selector);
       const standalone = !getComputedStyle(document.documentElement).getPropertyValue('--foreground').trim();
       document.documentElement.classList.toggle('standalone', standalone);
       const map = $('#map');
-      const { nodes, edges } = JSON.parse($('#data').textContent);
+      const { nodes, edges, photos = [] } = JSON.parse($('#data').textContent);
       const recordCount = nodes.length;
       const linkCount = edges.length;
       // Visual grammar adapted from astralyxdev's Note Graph on 21st.dev.
@@ -961,10 +1041,61 @@
         button.onclick = () => select(node, true);
         return button;
       }
+      const viewer = $('#viewer');
+      let activePhoto = 0;
+      function showPhoto(index) {
+        activePhoto = (index + photos.length) % photos.length;
+        const photo = photos[activePhoto];
+        $('#photoTitle').textContent = photo.name;
+        $('#photoFull').src = 'data:image/jpeg;base64,' + photo.image;
+        $('#photoFull').alt = photo.name;
+        $('#photoNumber').textContent = (activePhoto + 1) + ' / ' + photos.length;
+        $('#photoHash').textContent = 'Original SHA-256 · ' + photo.sha256;
+        $('#photoSources').replaceChildren();
+        for (const id of photo.nodes) {
+          const button = element('button', 'Show on graph · ' + nodes[id].title);
+          button.onclick = () => {
+            viewer.close();
+            select(nodes[id], true);
+            map.scrollIntoView({ block: 'center' });
+          };
+          $('#photoSources').append(button);
+        }
+        if (!viewer.open) viewer.showModal();
+      }
+      function thumbnail(photo, index) {
+        const name = '#' + String(index + 1).padStart(2, '0') + ' · ' + photo.name;
+        const button = element('button', name);
+        button.title = name;
+        const img = document.createElement('img');
+        img.alt = '';
+        img.loading = 'lazy';
+        img.src = 'data:image/jpeg;base64,' + photo.image;
+        button.prepend(img);
+        button.onclick = () => showPhoto(index);
+        return button;
+      }
+      if (photos.length) {
+        $('#photoGallery').hidden = $('#photoJump').hidden = false;
+        $('#photoJump').textContent = 'Photos · ' + photos.length;
+        photos.forEach((photo, i) => $('#photos').append(thumbnail(photo, i)));
+        $('#photoPrev').hidden = $('#photoNext').hidden = photos.length < 2;
+        $('#photoPrev').onclick = () => showPhoto(activePhoto - 1);
+        $('#photoNext').onclick = () => showPhoto(activePhoto + 1);
+        $('#photoClose').onclick = () => viewer.close();
+        viewer.onkeydown = (event) => {
+          if (event.key === 'ArrowLeft') showPhoto(activePhoto - 1);
+          if (event.key === 'ArrowRight') showPhoto(activePhoto + 1);
+        };
+      }
       function details(node) {
         inspect.hidden = !node;
         if (!node) return;
-        $('h2').textContent = node.title;
+        $('#inspect h2').textContent = node.title;
+        $('#nodePhotos').replaceChildren();
+        photos.forEach((photo, i) => {
+          if (photo.nodes.includes(node.id)) $('#nodePhotos').append(thumbnail(photo, i));
+        });
         const trail = $('#trail'),
           links = $('#links'),
           facts = $('#facts');
@@ -1174,6 +1305,7 @@
       };
       $('#close').onclick = () => select(null);
       document.addEventListener('keydown', (event) => {
+        if (viewer.open) return;
         if (event.key === 'Escape') {
           results.hidden = true;
           select(null);

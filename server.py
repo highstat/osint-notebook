@@ -86,10 +86,22 @@ def save_source(
     parents: list[str] | None = None,
     via: str | None = None,
     related: dict[str, str] | None = None,
+    photos: list[str] | None = None,
 ) -> dict:
-    """Save an excerpt. Supply discovery receipts in parents, method in via, and other links in related as receipt-to-label pairs."""
+    """Save an excerpt. Supply discovery receipts in parents, method in via, and other links in related as receipt-to-label pairs.
+
+    photos: absolute paths to local screenshots or images that document this source
+    (up to 20). They are hashed, copied into the case and shown in the report gallery.
+    """
     return evidence.record(
-        case, url, title, excerpt, parents=parents, via=via, related=related
+        case,
+        url,
+        title,
+        excerpt,
+        parents=parents,
+        via=via,
+        related=related,
+        photos=photos,
     )
 
 

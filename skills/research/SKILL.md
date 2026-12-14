@@ -33,4 +33,6 @@ For both `save_source` and `github_project`, describe the actual discovery step 
 
 Use `related` for explicit relationships separate from discovery. Map a saved receipt hash to a short directional label such as “cites”. The arrow points from the current source to the referenced source. Keep records without supporting links independent.
 
+To keep a screenshot or image that documents a source, pass its absolute local path in `photos` when you call `save_source`. Attach only images you actually took from that source. The report shows them in a gallery linked to that node; PNG and SVG exports add a numbered contact sheet. Check `photos` and `photos_skipped` in the `render_report` result.
+
 For PNG or SVG export, use `render_report` with `images=true`. Review `discovery_links`, `other_links` and `unlinked`. If a documented step is missing, recheck the source receipts and save only the supported connection. Render again after corrections. Shared citations and URL mentions appear automatically as dashed links. If no path is recorded, state that limitation. Never invent a parent to make the graph look connected.

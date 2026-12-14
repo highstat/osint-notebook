@@ -47,7 +47,7 @@ The MCP server exposes five tools.
 | Tool | Result |
 | --- | --- |
 | `github_project` | Preview public repository metadata or save it as an `observed` record |
-| `save_source` | A supplied title, HTTPS URL and excerpt, tagged `unverified` |
+| `save_source` | A supplied title, HTTPS URL and excerpt, tagged `unverified`, plus optional local evidence images |
 | `case_sources` | Check stored hashes and read five records at a time |
 | `render_report` | Write `dossier.json` and an offline `graph.html` showing discovery paths |
 | `telegram_audit` | Count candidate disclosures and show up to 50 matching positions |
@@ -69,6 +69,8 @@ python3 evidence.py report demo
 Open the `graph.html` file listed in the output. Drag nodes or pan the canvas. Zoom with the wheel, pinch gesture or controls. Larger points have more links. Hollow points have no recorded connections. Hover over a node to see its immediate neighbors. Select a node to highlight all incoming discovery paths, show direction arrows and inspect the source. The panel lists every direct connection and the primary path. On dense graphs, search or zoom to reveal individual labels.
 
 The graph adapts [Note Graph by astralyxdev](https://21st.dev/@astralyxdev/components/note-graph) and [Controls from AI Elements](https://21st.dev/@vercel-crawled/components/controls) for standalone HTML.
+
+Evidence images passed to `save_source` are stored by SHA-256 in the case's `photos` folder. The source receipt includes their hashes, and the report rechecks each file before showing it. The HTML report embeds previews without EXIF metadata; the originals stay unchanged on disk. From the command line, repeat `--photo /absolute/path.jpg` with `python3 evidence.py add`.
 
 For PNG and SVG snapshots, install [Graphviz](https://graphviz.org/download/) with `neato` on your PATH. Run `python3 evidence.py report demo --images` or pass `images=true` to `render_report`. The snapshot places unlinked records in a separate grid. Open the HTML report for full titles, excerpts and interactive paths.
 
