@@ -7,6 +7,18 @@ import subprocess
 import unicodedata
 from collections import defaultdict
 
+def _graphviz(args, **kwargs):
+    """Run Graphviz and keep its own error message when it fails."""
+    try:
+        return subprocess.run(args, capture_output=True, check=True, **kwargs)
+    except subprocess.CalledProcessError as error:
+        detail = error.stderr or b""
+        if isinstance(detail, bytes):
+            detail = detail.decode("utf-8", "replace")
+        detail = " ".join(detail.split())[-400:] or f"exit status {error.returncode}"
+        raise ValueError(f"Graphviz {args[0].rsplit('/', 1)[-1]} failed: {detail}") from error
+
+
 # Dimensions in points. Reserve the full label footprint during layout.
 WIDTH, HEIGHT = 190, 66
 STEP_X, STEP_Y = WIDTH + 22, HEIGHT + 22
@@ -46,12 +58,10 @@ def _positions(graph, neato):
             f'node [shape=box, fixedsize=true, label="", width={WIDTH / 72}, height={HEIGHT / 72}];',
         ]
         layout.extend(f"{e['from']} -- {e['to']};" for e in edges)
-        result = subprocess.run(
+        result = _graphviz(
             [neato, "-Tplain"],
             input="\n".join(layout + ["}"]),
             text=True,
-            capture_output=True,
-            check=True,
             timeout=30,
         )
         for line in result.stdout.splitlines():
@@ -168,13 +178,7 @@ def snapshots(case, graph, png=True):
     dot = to_dot(case, graph, neato).encode()
     files = {"dot": dot}
     for fmt in ["svg", "png"] if png else ["svg"]:
-        output = subprocess.run(
-            [neato, "-n2", "-T" + fmt],
-            input=dot,
-            capture_output=True,
-            check=True,
-            timeout=35,
-        )
+        output = _graphviz([neato, "-n2", "-T" + fmt], input=dot, timeout=35)
         if not output.stdout:
             raise ValueError("Graphviz returned an empty image.")
         files[fmt] = output.stdout
