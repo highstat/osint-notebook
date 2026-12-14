@@ -7,6 +7,7 @@ import subprocess
 import unicodedata
 from collections import defaultdict
 
+
 def _graphviz(args, **kwargs):
     """Run Graphviz and keep its own error message when it fails."""
     try:
@@ -16,6 +17,8 @@ def _graphviz(args, **kwargs):
         if isinstance(detail, bytes):
             detail = detail.decode("utf-8", "replace")
         detail = " ".join(detail.split())[-400:] or f"exit status {error.returncode}"
+        if "no layout engine support" in detail:
+            detail += " Run `sudo dot -c` to register the installed Graphviz plugins."
         raise ValueError(f"Graphviz {args[0].rsplit('/', 1)[-1]} failed: {detail}") from error
 
 
