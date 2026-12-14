@@ -18,7 +18,10 @@ def _graphviz(args, **kwargs):
             detail = detail.decode("utf-8", "replace")
         detail = " ".join(detail.split())[-400:] or f"exit status {error.returncode}"
         if "no layout engine support" in detail:
-            detail += " Run `sudo dot -c` to register the installed Graphviz plugins."
+            detail += (
+                " On Debian or Ubuntu install libgvplugin-neato-layout8,"
+                " then run `sudo dot -c` to register Graphviz plugins."
+            )
         raise ValueError(f"Graphviz {args[0].rsplit('/', 1)[-1]} failed: {detail}") from error
 
 

@@ -72,7 +72,7 @@ The graph adapts [Note Graph by astralyxdev](https://21st.dev/@astralyxdev/compo
 
 Evidence images passed to `save_source` are stored by SHA-256 in the case's `photos` folder. The source receipt includes their hashes, and the report rechecks each file before showing it. The HTML report embeds previews without EXIF metadata; the originals stay unchanged on disk. From the command line, repeat `--photo /absolute/path.jpg` with `python3 evidence.py add`.
 
-For PNG and SVG snapshots, install [Graphviz](https://graphviz.org/download/) with `neato` on your PATH. Run `python3 evidence.py report demo --images` or pass `images=true` to `render_report`. The snapshot places unlinked records in a separate grid. Open the HTML report for full titles, excerpts and interactive paths.
+For PNG and SVG snapshots, install [Graphviz](https://graphviz.org/download/) with `neato` on your PATH. On Debian or Ubuntu with Graphviz 14 or later, also install `libgvplugin-neato-layout8`. Run `python3 evidence.py report demo --images` or pass `images=true` to `render_report`. The snapshot places unlinked records in a separate grid. Open the HTML report for full titles, excerpts and interactive paths.
 
 ### Trace how a source was found
 

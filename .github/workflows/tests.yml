@@ -15,9 +15,10 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - name: Install Graphviz for export tests
         if: runner.os == 'Linux'
-        # Register layout plugins; the runner's cached config may list only dot.
+        # Graphviz 14 on Debian/Ubuntu ships the neato engine as a separate package.
         run: |
           sudo apt-get update && sudo apt-get install -y graphviz
+          sudo apt-get install -y libgvplugin-neato-layout8 || sudo apt-get install -y libgvplugin-neato-layout || true
           sudo dot -c
           echo 'graph{a--b}' | neato -Tplain > /dev/null
       - name: Test on Python 3.11
