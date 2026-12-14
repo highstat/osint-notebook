@@ -103,9 +103,12 @@ def case_sources(case: str, offset: int = 0) -> dict:
 
 
 @mcp.tool()
-def render_report(case: str) -> dict:
-    """Verify stored checksums, then build a local JSON dossier and an interactive offline relationship graph."""
-    return evidence.report(case)
+def render_report(case: str, images: bool = False) -> dict:
+    """Verify evidence and render the offline graph. Set images for PNG/SVG with Graphviz.
+
+    Review discovery_links, other_links and unlinked before describing a path.
+    """
+    return evidence.report(case, images=images)
 
 
 @mcp.tool()

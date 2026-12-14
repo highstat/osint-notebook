@@ -1,6 +1,6 @@
 [project]
 name = "osint-notebook"
-version = "0.3.2"
+version = "0.3.3"
 authors = [{ name = "highstat" }]
 license = "MIT"
 description = "Evidence tools for the Claude OSINT plugin"

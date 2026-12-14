@@ -3,6 +3,8 @@
 import base64
 import hashlib
 import json
+import re
+from collections import defaultdict
 from html import escape
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -74,11 +76,76 @@ def network(rows):
                     "label": label,
                 }
             )
+    _add_citations(rows, nodes, edges)
     return {"nodes": nodes, "edges": edges}
+
+
+def _add_citations(rows, nodes, edges):
+    """Show exact references without inventing a discovery order or changing receipts."""
+    urls = defaultdict(list)
+    citations = defaultdict(list)
+    for i, row in enumerate(rows):
+        url = row.get("url")
+        if url:
+            urls[url].append(i)
+        source = row.get("citation") if row.get("legacy") else url
+        if source and source.casefold() not in {"unknown", "none", "n/a", "-", "?"}:
+            citations[source].append(i)
+
+    linked = {(e["from"], e["to"]) for e in edges}
+
+    def connect(start, end, label):
+        if start == end or (start, end) in linked or (end, start) in linked:
+            return
+        linked.add((start, end))
+        edges.append({"from": start, "to": end, "kind": "relation", "label": label})
+
+    for source, targets in citations.items():
+        if len(targets) < 2:
+            continue
+        # A shared citation is a grouping node, never a new evidence record.
+        hub = len(nodes)
+        nodes.append(
+            {
+                "title": source,
+                "kind": "source",
+                "category": "Shared citation",
+                "via": "Same source reference",
+                "tag": "",
+                "url": "",
+                "excerpt": "These records cite the same source. This does not establish common ownership or discovery order.",
+                "saved": "",
+                "hash": "",
+            }
+        )
+        for target in targets:
+            connect(hub, target, "Source for")
+
+    for i, row in enumerate(rows):
+        if row.get("legacy"):
+            continue
+        for ref in re.findall(r"""https?://[^\s<>"']+""", row.get("excerpt") or ""):
+            matches = urls.get(ref) or urls.get(ref.rstrip(".,;:!?)]}"))
+            if matches and len(matches) == 1:
+                connect(i, matches[0], "Mentions URL")
+
+
+def graph_stats(graph):
+    edges = graph["edges"]
+    linked = {e[k] for e in edges for k in ("from", "to")}
+    return {
+        "discovery_links": sum(e["kind"] == "discovery" for e in edges),
+        "other_links": sum(e["kind"] == "relation" for e in edges),
+        "unlinked": len(graph["nodes"]) - len(linked),
+    }
 
 
 def render_map(case, rows):
     graph = network(sorted(rows, key=lambda row: row.get("saved_utc") or ""))
+    return render_html(case, graph)
+
+
+def render_html(case, graph):
     template = Path(__file__).with_name("report.html").read_text(encoding="utf-8")
     script = template.split('<script type="module">', 1)[1].split("</script>", 1)[0]
     digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()

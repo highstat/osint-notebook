@@ -70,6 +70,8 @@ Open the `graph.html` file listed in the output. Drag nodes or pan the canvas. Z
 
 The graph adapts [Note Graph by astralyxdev](https://21st.dev/@astralyxdev/components/note-graph) and [Controls from AI Elements](https://21st.dev/@vercel-crawled/components/controls) for standalone HTML.
 
+For PNG and SVG snapshots, install [Graphviz](https://graphviz.org/download/) with `neato` on your PATH. Run `python3 evidence.py report demo --images` or pass `images=true` to `render_report`. The snapshot places unlinked records in a separate grid. Open the HTML report for full titles, excerpts and interactive paths.
+
 ### Trace how a source was found
 
 In the same terminal, use `$FIRST_SHA256` to record how a link in the project overview led to the release notes. Reopen the graph to see the connection.
@@ -81,6 +83,8 @@ python3 evidence.py report demo
 ```
 
 Both MCP collection tools accept `parents` (a list of full SHA-256 receipts from this case) and `via` (a short description). On the CLI repeat `--parent` for additional sources. Every parent gets a solid edge. For separate relationships, pass `related` as a mapping from existing receipt hashes to labels or use `--related "$FIRST_SHA256" "cites"`. These dashed links go from the new record to the referenced one and do not change the discovery path. Discovery metadata is part of the hashed record, so recording the same excerpt along a different path preserves both receipts. Earlier records without a known parent remain independent.
+
+The renderer groups repeated source URLs under a shared citation and draws a dashed link when an excerpt mentions the exact URL of one other saved record. These display links leave the receipts unchanged. They do not establish discovery order, agreement or ownership. The report returns counts for discovery links, other links and unlinked records.
 
 ### Verify a classic dossier
 

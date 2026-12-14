@@ -6,13 +6,15 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import tempfile
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from source_map import render_map
+from graph_export import snapshots
+from source_map import graph_stats, network, render_html
 
 
 def case_dir(case):
@@ -251,35 +253,54 @@ def verify_legacy(directory):
     }
 
 
-def report(case):
+def report(case, images=False):
     directory = case_dir(case)
     with case_lock(directory):
         rows = _read_sources(directory)
-        return _render(directory, case, rows)
+        return _render(directory, case, rows, images)
 
 
-def _render(directory, case, rows):
+def _render(directory, case, rows, images):
     hosts = {urlsplit(row["url"]).hostname for row in rows}
-    page = render_map(case, rows)
+    graph = network(sorted(rows, key=lambda row: row["saved_utc"]))
+    page = render_html(case, graph)
     dossier = {"case": case, "sources": rows}
     write_file(
         directory / "dossier.json",
         json.dumps(dossier, ensure_ascii=False, indent=2).encode(),
     )
     write_file(directory / "graph.html", page.encode())
-    return {
+    result = {
         "sources": len(rows),
         "hosts": len(hosts),
+        **graph_stats(graph),
         "report": str(directory / "graph.html"),
         "dossier": str(directory / "dossier.json"),
     }
+    if images:
+        try:
+            files = snapshots(case, graph)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            result["image_error"] = str(error)
+        else:
+            for ext, content in files.items():
+                path = directory / ("graph." + ext)
+                write_file(path, content)
+                result[ext] = str(path)
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("verify-legacy").add_argument("directory", type=Path)
-    commands.add_parser("report").add_argument("case")
+    build = commands.add_parser("report")
+    build.add_argument("case")
+    build.add_argument(
+        "--images",
+        action="store_true",
+        help="Also export PNG, SVG and DOT with Graphviz",
+    )
     add = commands.add_parser("add")
     add.add_argument(
         "--parent",
@@ -311,7 +332,7 @@ if __name__ == "__main__":
                 related=dict(args.related or []),
             )
         else:
-            result = report(args.case)
+            result = report(args.case, images=args.images)
         print(json.dumps(result, indent=2))
         if result.get("ok") is False:
             raise SystemExit(1)
