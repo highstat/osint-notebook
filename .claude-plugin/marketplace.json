@@ -1,0 +1,17 @@
+{
+  "name": "osint-notebook-tools",
+  "metadata": {
+    "description": "Public-source research and local privacy checks for Claude Code."
+  },
+  "owner": {
+    "name": "highstat",
+    "url": "https://github.com/highstat"
+  },
+  "plugins": [
+    {
+      "name": "osint-notebook",
+      "source": "./",
+      "description": "Check public sources, render offline evidence maps and audit your own Telegram export."
+    }
+  ]
+}

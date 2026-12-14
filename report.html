@@ -1,0 +1,1197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{{script_hash}}'; base-uri 'none'; form-action 'none'"
+    />
+    <title>{{case}} · Relationship graph</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: light;
+        --ink: #27292c;
+        --sub: #64676c;
+        --line: #e2e3e5;
+        --canvas: #fff;
+        --panel: var(--canvas);
+        --accent: var(--ink);
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        font: 14px/1.45 var(--font-sans, system-ui, sans-serif);
+      }
+      html.standalone {
+        background: var(--canvas);
+      }
+      header,
+      main,
+      #inspect {
+        background: var(--canvas);
+        color: var(--ink);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      button,
+      input {
+        color: inherit;
+        font: inherit;
+      }
+      button {
+        border: none;
+        background: none;
+        cursor: pointer;
+        padding: 0;
+        text-align: left;
+      }
+      button:hover,
+      button:focus-visible,
+      a {
+        color: var(--ink);
+      }
+      button:focus-visible,
+      input:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      button svg,
+      .search svg {
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      header,
+      .search,
+      .controls,
+      footer,
+      .legend,
+      .headline,
+      .row {
+        display: flex;
+        align-items: center;
+      }
+      header {
+        gap: 16px;
+        padding: 16px;
+        border-radius: 14px 14px 0 0;
+        flex-wrap: wrap;
+      }
+      .standalone header {
+        padding: 16px 22px;
+      }
+      .headline {
+        gap: 12px;
+        flex: 1 1 auto;
+        min-width: 0;
+        flex-wrap: wrap;
+      }
+      h1 {
+        font-weight: 580;
+        font-size: 17px;
+        letter-spacing: -0.03em;
+        overflow-wrap: anywhere;
+      }
+      #counts,
+      footer {
+        color: var(--sub);
+        font-size: 12px;
+      }
+      .search {
+        position: relative;
+        gap: 8px;
+        min-width: 0;
+        flex: 0 1 235px;
+        border-radius: 9px;
+        padding: 7px 10px;
+        color: var(--sub);
+        border: 1px solid var(--line);
+      }
+      .search:focus-within {
+        border-color: var(--accent);
+      }
+      input {
+        background: transparent;
+        border: 0;
+        padding: 0;
+        width: 100%;
+        min-width: 0;
+        font-size: 13px;
+        color: var(--ink);
+      }
+      input:focus-visible {
+        outline: none;
+      }
+      input::placeholder {
+        color: var(--sub);
+      }
+      #results {
+        position: absolute;
+        z-index: 5;
+        right: 0;
+        top: calc(100% + 6px);
+        width: min(330px, 100vw - 42px);
+        max-height: 300px;
+        overflow: auto;
+        border: 1px solid var(--line);
+        box-shadow: 0 6px 16px #0001;
+        padding: 6px;
+        color: var(--ink);
+        background: var(--panel);
+        border-radius: 10px;
+      }
+      #results button {
+        padding: 9px 10px;
+        width: 100%;
+        overflow-wrap: anywhere;
+        border-radius: 6px;
+      }
+      #results button:hover {
+        background: var(--line);
+      }
+      main {
+        position: relative;
+        overflow: hidden;
+        border-top: 1px solid var(--line);
+        border-radius: 0 0 14px 14px;
+      }
+      .standalone main {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        margin: 0 18px;
+      }
+      html:not(.standalone) main:has(+ #inspect:not([hidden])) {
+        border-radius: 0;
+      }
+      #map {
+        width: 100%;
+        height: 490px;
+        display: block;
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
+      }
+      #map.dragging {
+        cursor: grabbing;
+      }
+      .edge {
+        fill: none;
+        stroke: var(--ink);
+        stroke-opacity: 0.17;
+        stroke-width: 1;
+      }
+      .edge.relation {
+        stroke-dasharray: 4 4;
+      }
+      .edge.lit {
+        stroke-opacity: 0.58;
+        stroke-width: 1.4;
+      }
+      .edge.hit {
+        stroke: transparent;
+        stroke-width: 12;
+        stroke-dasharray: none;
+        cursor: pointer;
+      }
+      .dim {
+        opacity: 0.15;
+      }
+      .node {
+        cursor: pointer;
+        outline: none;
+      }
+      .node.active .point,
+      .node:focus-visible .point {
+        stroke: var(--ink);
+        stroke-width: 1.5;
+        stroke-dasharray: none;
+      }
+      .node text,
+      .link-label {
+        paint-order: stroke;
+        stroke: var(--canvas);
+        stroke-width: 4;
+        stroke-linejoin: round;
+        text-anchor: middle;
+        fill: var(--ink);
+        font-size: 12px;
+        pointer-events: none;
+      }
+      .node.active text {
+        font-weight: 600;
+      }
+      .link-label {
+        font-size: 11px;
+        fill: var(--sub);
+      }
+      .controls {
+        position: absolute;
+        bottom: 12px;
+        right: 12px;
+        display: grid;
+        gap: 1px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        border-radius: 8px;
+        padding: 4px;
+      }
+      .controls button,
+      #close {
+        display: grid;
+        place-items: center;
+        border-radius: 6px;
+        width: 32px;
+        height: 32px;
+      }
+      .controls button:hover,
+      #close:hover {
+        background: var(--line);
+      }
+      .controls button {
+        width: 28px;
+        height: 28px;
+      }
+      .controls button svg {
+        width: 15px;
+        height: 15px;
+      }
+      .legend {
+        position: absolute;
+        left: 14px;
+        bottom: 12px;
+        max-width: calc(100% - 78px);
+        flex-wrap: wrap;
+        gap: 5px 14px;
+        font-size: 11px;
+        color: var(--sub);
+        pointer-events: none;
+      }
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .legend i {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+      }
+      #inspect {
+        padding: 16px;
+        border-top: 1px solid var(--line);
+        border-radius: 0 0 14px 14px;
+        overflow-wrap: anywhere;
+      }
+      .standalone #inspect {
+        margin: 0;
+        padding: 16px 22px;
+      }
+      .row {
+        justify-content: space-between;
+        gap: 12px;
+      }
+      h2 {
+        font-size: 17px;
+        letter-spacing: -0.02em;
+      }
+      #close {
+        flex: none;
+      }
+      #trail,
+      #links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px 10px;
+        align-items: baseline;
+        margin: 8px 0;
+      }
+      #inspect button {
+        overflow-wrap: anywhere;
+        max-width: 100%;
+      }
+      #trail button,
+      #links button {
+        color: var(--accent);
+      }
+      #trail button:hover,
+      #links button:hover {
+        text-decoration: underline;
+      }
+      #trail,
+      #links,
+      #facts,
+      summary {
+        color: var(--sub);
+        font-size: 13px;
+      }
+      #links {
+        display: grid;
+        gap: 7px;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+      }
+      #links span {
+        display: block;
+      }
+      summary {
+        cursor: pointer;
+        padding: 5px 0;
+        width: fit-content;
+      }
+      pre {
+        white-space: pre-wrap;
+        font: inherit;
+        margin: 8px 0;
+      }
+      #facts {
+        display: grid;
+        gap: 6px;
+      }
+      #tip {
+        position: absolute;
+        border-radius: 6px;
+        max-width: min(300px, 90%);
+        background: var(--panel);
+        pointer-events: none;
+        border: 1px solid var(--line);
+        font-size: 12px;
+        padding: 6px 9px;
+        overflow-wrap: anywhere;
+      }
+      #empty {
+        position: absolute;
+        inset: 45% 0 auto;
+        text-align: center;
+        color: var(--sub);
+      }
+      @media (max-width: 530px) {
+        .standalone header,
+        .standalone #inspect {
+          padding: 12px;
+        }
+        header {
+          gap: 9px;
+        }
+        .search {
+          flex-basis: 100%;
+        }
+        #map {
+          height: 450px;
+        }
+        .standalone main {
+          margin: 0 10px;
+        }
+        .controls {
+          bottom: 9px;
+          right: 9px;
+        }
+        .legend {
+          gap: 6px 12px;
+        }
+      }
+      @media print {
+        .search,
+        .controls,
+        #tip,
+        #close {
+          display: none;
+        }
+        main {
+          print-color-adjust: exact;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="headline">
+        <h1>{{case}}</h1>
+        <span id="counts"></span>
+      </div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.8" />
+          <path d="m16 16 5 5" />
+        </svg>
+        <input
+          type="search"
+          aria-label="Search the graph"
+          placeholder="Find a node or link"
+          autocomplete="off"
+          aria-controls="results"
+        />
+        <div id="results" hidden></div>
+      </div>
+    </header>
+    <main>
+      <svg
+        id="map"
+        tabindex="0"
+        role="group"
+        aria-label="Relationship graph. Drag a node to move it or drag the canvas to pan. Use plus and minus to zoom."
+      >
+        <defs></defs>
+        <g id="lines"></g>
+        <g id="captions"></g>
+        <g id="vertices"></g>
+      </svg>
+      <div id="empty" hidden>No sources yet</div>
+      <div id="legend" class="legend"></div>
+      <div class="controls">
+        <button id="minus" aria-label="Zoom out" title="Zoom out">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
+        </button>
+        <button id="plus" aria-label="Zoom in" title="Zoom in">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
+        </button>
+        <button id="fit" title="Fit graph to view" aria-label="Fit graph to view">
+          <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" /></svg>
+        </button>
+        <button id="reset" title="Reset layout" aria-label="Reset layout">
+          <svg viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7" /></svg>
+        </button>
+      </div>
+      <div id="tip" hidden></div>
+    </main>
+    <section id="inspect" hidden aria-live="polite">
+      <div class="row">
+        <h2></h2>
+        <button id="close" aria-label="Clear selection">
+          <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg>
+        </button>
+      </div>
+      <div id="trail"></div>
+      <div id="links"></div>
+      <details>
+        <summary>Source and evidence</summary>
+        <div id="facts"></div>
+      </details>
+    </section>
+    <div id="data" hidden>{{data}}</div>
+    <script type="module">
+      const $ = (selector) => document.querySelector(selector);
+      const standalone = !getComputedStyle(document.documentElement).getPropertyValue('--foreground').trim();
+      document.documentElement.classList.toggle('standalone', standalone);
+      const map = $('#map');
+      const { nodes, edges } = JSON.parse($('#data').textContent);
+      const recordCount = nodes.length;
+      const linkCount = edges.length;
+      // Visual grammar adapted from astralyxdev's Note Graph on 21st.dev.
+      const kinds = {
+        project: 'Project',
+        website: 'Website',
+        document: 'Document',
+        media: 'Media',
+        accounts: 'Account',
+        contacts: 'Contact',
+        identity: 'Identity',
+        network: 'Entity',
+        timeline: 'Event',
+      };
+      const palette = ['#4d555e', '#90898a', '#71817c', '#817967', '#68778a'];
+      const groups = [...new Set(nodes.map((node) => node.kind))];
+      const colour = (kind) => palette[groups.indexOf(kind) % palette.length];
+      const element = (tag, text) => {
+        const el = document.createElement(tag);
+        el.textContent = text;
+        return el;
+      };
+      function svg(tag, attrs, parent) {
+        const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+        parent.append(el);
+        return el;
+      }
+      const countLabel = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+      $('#counts').textContent = countLabel(recordCount, 'node') + ' · ' + countLabel(linkCount, 'link');
+      $('#empty').hidden = recordCount > 0;
+
+      for (const kind of groups) {
+        const item = element('span', kinds[kind] || kind);
+        const swatch = document.createElement('i');
+        swatch.style.background = colour(kind);
+        item.prepend(swatch);
+        $('#legend').append(item);
+      }
+      const marker = svg(
+        'marker',
+        {
+          id: 'arrow',
+          viewBox: '0 0 10 10',
+          refX: 9,
+          refY: 5,
+          markerWidth: 7,
+          markerHeight: 7,
+          orient: 'auto',
+          markerUnits: 'userSpaceOnUse',
+        },
+        $('defs'),
+      );
+      svg('path', { d: 'M0 0L10 5L0 10L2 5Z', fill: 'var(--ink)', opacity: '.64' }, marker);
+      nodes.forEach((node, i) => {
+        node.id = i;
+        node.incoming = [];
+        node.outgoing = [];
+      });
+      const pairs = new Map();
+      for (const edge of edges) {
+        edge.start = nodes[edge.from];
+        edge.end = nodes[edge.to];
+        edge.start.outgoing.push(edge);
+        edge.end.incoming.push(edge);
+        const key = [edge.from, edge.to].sort().join(':');
+        if (!pairs.has(key)) pairs.set(key, []);
+        pairs.get(key).push(edge);
+      }
+      for (const bundle of pairs.values()) {
+        bundle.forEach((edge, i) => {
+          edge.bend =
+            bundle.length === 1 ? 0 : (i - (bundle.length - 1) / 2) * 46 * (edge.from < edge.to ? 1 : -1);
+        });
+      }
+      const degree = (node) => node.incoming.length + node.outgoing.length;
+      const ranked = [...nodes].sort((a, b) => degree(b) - degree(a) || a.id - b.id);
+      let width,
+        height,
+        scale = 1,
+        panX = 0,
+        panY = 0,
+        selected = null;
+      let activeNodes = new Set(),
+        activeEdges = new Set(),
+        hovered = null;
+      const screenX = (node) => node.x * scale + panX;
+      const screenY = (node) => node.y * scale + panY;
+
+      // Deterministic spring layout. Use a spatial grid for repulsion on large maps.
+      function arrange() {
+        const ratio = Math.min(1.7, Math.max(0.75, width / height));
+        ranked.forEach((node, i) => {
+          const angle = i * 2.399963;
+          node.x = Math.cos(angle) * Math.sqrt(i) * 105;
+          node.y = Math.sin(angle) * Math.sqrt(i) * 105;
+          node.vx = node.vy = 0;
+        });
+        const iterations = nodes.length > 300 ? 110 : 220;
+        for (let step = 0; step < iterations; step++) {
+          const cooling = 1 - step / iterations;
+          const grid = new Map();
+          for (const node of ranked) {
+            const gx = Math.floor(node.x / 400),
+              gy = Math.floor(node.y / 400);
+            for (let x = gx - 1; x <= gx + 1; x++)
+              for (let y = gy - 1; y <= gy + 1; y++) {
+                const neighbours = grid.get(x + ',' + y);
+                if (!neighbours) continue;
+                for (const other of neighbours) {
+                  const dx = node.x - other.x,
+                    dy = node.y - other.y;
+                  const dist = Math.max(1, Math.hypot(dx, dy));
+                  if (dist > 400) continue;
+                  const push = (Math.max(0, 140 - dist) * 0.34 + 260000 / (dist * dist + 500) - 1.5) / dist;
+                  node.vx += dx * push;
+                  node.vy += dy * push;
+                  other.vx -= dx * push;
+                  other.vy -= dy * push;
+                }
+              }
+            const key = gx + ',' + gy;
+            if (!grid.has(key)) grid.set(key, []);
+            grid.get(key).push(node);
+          }
+          for (const { start: a, end: b } of edges) {
+            const dx = b.x - a.x,
+              dy = b.y - a.y;
+            const dist = Math.max(1, Math.hypot(dx, dy));
+            const force = ((dist - 132) * 0.105) / dist;
+            a.vx += dx * force;
+            a.vy += dy * force;
+            b.vx -= dx * force;
+            b.vy -= dy * force;
+          }
+          for (const node of nodes) {
+            const gravity = 0.019 / Math.max(1, Math.sqrt(nodes.length / 18));
+            node.vx = (node.vx - node.x * gravity) * 0.56;
+            node.vy = (node.vy - node.y * gravity) * 0.56;
+            const speed = Math.min(1, (24 * cooling + 0.3) / Math.max(0.01, Math.hypot(node.vx, node.vy)));
+            node.x += node.vx * speed;
+            node.y += node.vy * speed;
+          }
+        }
+        // Rotate the long axis towards the available space without distorting the links.
+        if (nodes.length > 1) {
+          let best = 0,
+            bestScore = Infinity;
+          for (let i = 0; i < 18; i++) {
+            const angle = (i * Math.PI) / 18,
+              c = Math.cos(angle),
+              s = Math.sin(angle);
+            const xs = nodes.map((n) => n.x * c - n.y * s),
+              ys = nodes.map((n) => n.x * s + n.y * c);
+            const score = Math.max(
+              (Math.max(...xs) - Math.min(...xs)) / ratio,
+              Math.max(...ys) - Math.min(...ys),
+            );
+            if (score < bestScore) {
+              best = angle;
+              bestScore = score;
+            }
+          }
+          for (const n of nodes) {
+            const x = n.x * Math.cos(best) - n.y * Math.sin(best);
+            n.y = (n.x * Math.sin(best) + n.y * Math.cos(best)) / Math.sqrt(ratio);
+            n.x = x * Math.sqrt(ratio);
+          }
+        }
+      }
+      const measure = document.createElement('canvas').getContext('2d');
+      measure.font = '500 12px ' + getComputedStyle(document.body).fontFamily;
+      function short(text, limit) {
+        if (measure.measureText(text).width <= limit) return text;
+        let out = '';
+        for (const character of text) {
+          if (measure.measureText(out + character + '…').width > limit) break;
+          out += character;
+        }
+        return out + '…';
+      }
+      function linesFor(text) {
+        const clean = text.replace(/\s+/g, ' ').trim();
+        if (measure.measureText(clean).width <= 150) return [clean];
+        const first = short(clean, 139).slice(0, -1);
+        const cut = first.lastIndexOf(' ') > 5 ? first.lastIndexOf(' ') : first.length;
+        return [clean.slice(0, cut), short(clean.slice(cut).trim(), 145)];
+      }
+      const tip = $('#tip');
+      function showTip(event, text) {
+        tip.textContent = text;
+        tip.hidden = false;
+        const bounds = map.getBoundingClientRect();
+        tip.style.left =
+          Math.max(6, Math.min(width - tip.offsetWidth - 6, event.clientX - bounds.left + 14)) + 'px';
+        tip.style.top =
+          Math.max(6, Math.min(height - tip.offsetHeight - 6, event.clientY - bounds.top + 16)) + 'px';
+      }
+      for (const edge of edges) {
+        edge.path = svg('path', { class: 'edge ' + edge.kind }, $('#lines'));
+        edge.hit = svg('path', { class: 'edge hit' }, $('#lines'));
+        edge.caption = svg('text', { class: 'link-label' }, $('#captions'));
+        edge.caption.textContent = short(edge.label, 115);
+        edge.hit.onpointermove = (event) => {
+          if (!drag)
+            showTip(
+              event,
+              edge.start.title + ' → ' + edge.end.title + (edge.label ? ' · ' + edge.label : ''),
+            );
+        };
+        edge.hit.onpointerleave = () => (tip.hidden = true);
+        edge.hit.graphEdge = edge;
+      }
+      for (const node of ranked) {
+        const color = colour(node.kind);
+        const el = svg(
+          'g',
+          { class: 'node', role: 'button', tabindex: 0, 'aria-label': node.title, 'data-id': node.id, color },
+          $('#vertices'),
+        );
+        node.el = el;
+        const orphan = degree(node) === 0;
+        node.circle = svg(
+          'circle',
+          {
+            class: 'point',
+            fill: orphan ? 'transparent' : color,
+            stroke: orphan ? color : 'none',
+            'stroke-width': 1.5,
+            'stroke-dasharray': orphan ? '3 3' : 'none',
+          },
+          el,
+        );
+        node.target = svg('circle', { fill: 'transparent' }, el);
+        node.label = svg('text', {}, el);
+        node.lines = linesFor(node.title);
+        node.labelWidth =
+          Math.ceil(Math.max(...node.lines.map((line) => measure.measureText(line).width))) + 12;
+        node.lines.forEach((line, i) => {
+          svg('tspan', { x: 0, dy: i ? 16 : 0 }, node.label).textContent = line;
+        });
+        el.onpointerenter = (event) => {
+          if (drag || event.pointerType === 'touch') return;
+          hovered = node;
+          draw();
+          if (node.label.style.display === 'none' || node.lines.join('').includes('…'))
+            showTip(event, node.title);
+        };
+        el.onpointerleave = () => {
+          tip.hidden = true;
+          if (hovered === node) {
+            hovered = null;
+            draw();
+          }
+        };
+        el.onkeydown = (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            select(node, true);
+          }
+        };
+        el.onfocus = () => {
+          if (!drag && el.matches(':focus-visible')) select(node, true);
+        };
+      }
+      function measureClearance() {
+        for (const node of nodes) node.clearance = Infinity;
+        for (let i = 0; i < nodes.length; i++) {
+          const a = nodes[i];
+          for (let j = i + 1; j < nodes.length; j++) {
+            const b = nodes[j],
+              d = Math.hypot(a.x - b.x, a.y - b.y);
+            a.clearance = Math.min(a.clearance, d);
+            b.clearance = Math.min(b.clearance, d);
+          }
+        }
+      }
+      function fit() {
+        if (!nodes.length) return;
+        const xs = nodes.map((n) => n.x),
+          ys = nodes.map((n) => n.y);
+        const left = Math.min(...xs),
+          right = Math.max(...xs),
+          top = Math.min(...ys),
+          bottom = Math.max(...ys);
+        scale = Math.min(
+          1.5,
+          (width - 135) / Math.max(1, right - left),
+          (height - 174) / Math.max(1, bottom - top),
+        );
+        panX = width / 2 - ((left + right) * scale) / 2;
+        panY = height / 2 - 31 - ((top + bottom) * scale) / 2;
+        draw();
+      }
+      function zoom(factor, x = width / 2, y = height / 2) {
+        const next = Math.min(4, Math.max(0.018, scale * factor));
+        panX = x - ((x - panX) * next) / scale;
+        panY = y - ((y - panY) * next) / scale;
+        scale = next;
+        draw();
+      }
+      function renderEdge(edge) {
+        const a = edge.start,
+          b = edge.end;
+        const dx = b.sx - a.sx,
+          dy = b.sy - a.sy,
+          dist = Math.max(1, Math.hypot(dx, dy));
+        const mx = (a.sx + b.sx) / 2,
+          my = (a.sy + b.sy) / 2;
+        const cx = mx - (dy / dist) * edge.bend,
+          cy = my + (dx / dist) * edge.bend;
+        const length = Math.max(1, Math.hypot(cx - a.sx, cy - a.sy));
+        const start = Math.min(0.96, (a.radius + 1) / length),
+          end = Math.min(0.96, (b.radius + 1) / length);
+        const path =
+          'M' +
+          (a.sx + (cx - a.sx) * start) +
+          ' ' +
+          (a.sy + (cy - a.sy) * start) +
+          ' Q' +
+          cx +
+          ' ' +
+          cy +
+          ' ' +
+          (b.sx + (cx - b.sx) * end) +
+          ' ' +
+          (b.sy + (cy - b.sy) * end);
+        edge.path.setAttribute('d', path);
+        edge.hit.setAttribute('d', path);
+        const lit = hovered ? edge.start === hovered || edge.end === hovered : activeEdges.has(edge);
+        edge.path.classList.toggle('lit', lit);
+        edge.path.classList.toggle('dim', !!(hovered || selected) && !lit);
+        edge.path.setAttribute('marker-end', lit ? 'url(#arrow)' : 'none');
+        edge.x = (cx + mx) / 2;
+        edge.y = (cy + my) / 2;
+        edge.caption.classList.toggle('lit', lit);
+      }
+      function draw() {
+        const occupied = [
+          { x: width - 58, y: height - 145, w: 58, h: 145 },
+          {
+            x: 0,
+            y: height - $('#legend').offsetHeight - 18,
+            w: $('#legend').offsetWidth + 23,
+            h: $('#legend').offsetHeight + 18,
+          },
+        ];
+        const neighbours = new Set();
+        if (hovered) {
+          neighbours.add(hovered);
+          for (const edge of [...hovered.incoming, ...hovered.outgoing]) {
+            neighbours.add(edge.start);
+            neighbours.add(edge.end);
+          }
+        }
+        for (const node of nodes) {
+          node.sx = screenX(node);
+          node.sy = screenY(node);
+          const base = Math.min(18, 4 + Math.sqrt(degree(node)) * 2.6);
+          const r = (node.radius = Math.min(
+            base * Math.max(0.42, Math.min(1.25, Math.sqrt(scale))),
+            node.clearance * scale * 0.41,
+          ));
+          node.el.setAttribute('transform', 'translate(' + node.sx + ' ' + node.sy + ')');
+          node.el.classList.toggle('active', node === selected);
+          node.el.classList.toggle(
+            'dim',
+            hovered ? !neighbours.has(node) : !!selected && !activeNodes.has(node),
+          );
+          node.el.setAttribute('aria-pressed', String(node === selected));
+          node.circle.setAttribute('r', r);
+          node.target.setAttribute('r', Math.min(Math.max(12, r + 3), node.clearance * scale * 0.49));
+          occupied.push({ x: node.sx - r - 4, y: node.sy - r - 4, w: r * 2 + 8, h: r * 2 + 8 });
+        }
+        for (const edge of edges) renderEdge(edge);
+        const fits = (box) =>
+          box.x >= 3 &&
+          box.y >= 2 &&
+          box.x + box.w < width - 3 &&
+          box.y + box.h < height - 2 &&
+          !occupied.some(
+            (other) =>
+              box.x < other.x + other.w &&
+              box.x + box.w > other.x &&
+              box.y < other.y + other.h &&
+              box.y + box.h > other.y,
+          );
+        // Keep full-size text at every zoom. Hide a caption only after trying each free side.
+        const priority = hovered
+          ? [hovered, ...ranked.filter((n) => n !== hovered)]
+          : selected
+            ? [
+                selected,
+                ...ranked.filter((n) => n !== selected && activeNodes.has(n)),
+                ...ranked.filter((n) => !activeNodes.has(n)),
+              ]
+            : ranked;
+        let visibleLabels = 0;
+        const limit = nodes.length > 24 && scale < 0.85 ? Math.max(4, Math.floor(width / 95)) : Infinity;
+        for (const node of priority) {
+          const relevant = hovered ? neighbours.has(node) : activeNodes.has(node);
+          if (!relevant && degree(node) < 4 && visibleLabels >= limit) {
+            node.label.style.display = 'none';
+            continue;
+          }
+          const w = node.labelWidth,
+            h = node.lines.length * 16 + 5,
+            r = node.radius + 5;
+          const x = node.sx,
+            y = node.sy;
+          const candidates = [
+            [x - w / 2, y + r],
+            [x - w / 2, y - r - h],
+            [x + r, y - h / 2],
+            [x - r - w, y - h / 2],
+            [x + r * 0.8, y + r * 0.65],
+            [x - r * 0.8 - w, y + r * 0.65],
+            [x + r * 0.8, y - r * 0.65 - h],
+            [x - r * 0.8 - w, y - r * 0.65 - h],
+          ];
+          const boxes = candidates.map(([x, y]) => ({ x, y, w, h })).filter(fits);
+          const incident = [...node.incoming, ...node.outgoing];
+          function cost(box) {
+            let score = 0;
+            for (const edge of incident) {
+              const other = node === edge.start ? edge.end : edge.start;
+              const dx = other.sx - x,
+                dy = other.sy - y;
+              const t = Math.max(
+                0,
+                Math.min(1, ((box.x + w / 2 - x) * dx + (box.y + h / 2 - y) * dy) / (dx * dx + dy * dy || 1)),
+              );
+              if (
+                Math.abs(x + dx * t - box.x - w / 2) < w / 2 &&
+                Math.abs(y + dy * t - box.y - h / 2) < h / 2
+              )
+                score++;
+            }
+            return score;
+          }
+          boxes.sort((a, b) => cost(a) - cost(b));
+          const box = boxes[0];
+          node.label.style.display = box ? '' : 'none';
+          if (box) {
+            visibleLabels++;
+            node.label.setAttribute(
+              'transform',
+              'translate(' + (box.x + w / 2 - x) + ' ' + (box.y + 14 - y) + ')',
+            );
+            occupied.push(box);
+          }
+        }
+        for (const edge of edges) {
+          edge.caption.style.display = 'none';
+          if (!edge.label || !edge.path.classList.contains('lit')) continue;
+          const w = measure.measureText(edge.caption.textContent).width + 7;
+          const box = { x: edge.x - w / 2, y: edge.y - 10, w, h: 20 };
+          if (!fits(box)) continue;
+          edge.caption.setAttribute('x', edge.x);
+          edge.caption.setAttribute('y', edge.y + 4);
+          edge.caption.style.display = '';
+          occupied.push(box);
+        }
+      }
+      const inspect = $('#inspect');
+      const search = $('input');
+      const results = $('#results');
+      function jump(node) {
+        const button = element('button', node.title);
+        button.onclick = () => select(node, true);
+        return button;
+      }
+      function details(node) {
+        inspect.hidden = !node;
+        if (!node) return;
+        $('h2').textContent = node.title;
+        const trail = $('#trail'),
+          links = $('#links'),
+          facts = $('#facts');
+        trail.replaceChildren();
+        links.replaceChildren();
+        facts.replaceChildren();
+        const visited = new Set();
+        const chain = [];
+        for (let n = node; n && !visited.has(n); n = n.incoming.find((e) => e.kind === 'discovery')?.start) {
+          chain.unshift(n);
+          visited.add(n);
+        }
+        if (chain.length > 1) {
+          chain.forEach((n, i) => {
+            if (i) trail.append(element('span', '→'));
+            trail.append(jump(n));
+          });
+        } else if (node.via) trail.textContent = node.via;
+        for (const edge of [...node.incoming, ...node.outgoing]) {
+          const incoming = edge.end === node;
+          const block = document.createElement('div');
+          const kind = edge.kind === 'relation' ? 'Relationship' : 'Discovery';
+          block.append(
+            element('span', (incoming ? '← ' : '→ ') + (edge.label || kind)),
+            jump(incoming ? edge.start : edge.end),
+          );
+          links.append(block);
+        }
+        $('details').open = false;
+        facts.append(element('span', [node.category, node.tag, node.saved].filter(Boolean).join(' · ')));
+        if (node.url) {
+          const link = element('a', node.url);
+          link.href = node.url;
+          link.target = '_blank';
+          link.rel = 'noreferrer';
+          facts.append(link);
+        }
+        if (node.excerpt) facts.append(element('pre', node.excerpt));
+        if (node.hash) facts.append(element('code', 'SHA-256 · ' + node.hash));
+      }
+      function select(node, center = false) {
+        const changedPanel = !!selected !== !!node;
+        selected = node;
+        hovered = null;
+        if (standalone && changedPanel) {
+          map.style.height = Math.max(390, window.innerHeight - (selected ? 300 : 110)) + 'px';
+          height = map.clientHeight;
+          fit();
+        }
+        activeNodes.clear();
+        activeEdges.clear();
+        results.hidden = tip.hidden = true;
+        if (node) {
+          const pending = [node];
+          while (pending.length) {
+            const point = pending.pop();
+            if (activeNodes.has(point)) continue;
+            activeNodes.add(point);
+            for (const edge of point.incoming) {
+              if (edge.kind !== 'discovery') continue;
+              activeEdges.add(edge);
+              pending.push(edge.start);
+            }
+          }
+          for (const edge of [...node.incoming, ...node.outgoing]) {
+            activeEdges.add(edge);
+            activeNodes.add(edge.start);
+            activeNodes.add(edge.end);
+          }
+          if (center || scale < 0.45) {
+            scale = Math.max(0.85, scale);
+            panX = width / 2 - node.x * scale;
+            panY = height / 2 - node.y * scale;
+          }
+        }
+        details(node);
+        draw();
+      }
+      search.oninput = () => {
+        const query = search.value.trim().toLowerCase();
+        results.replaceChildren();
+        results.hidden = !query;
+        if (!query) {
+          select(null);
+          return;
+        }
+        for (const node of nodes) {
+          const text = [
+            node.title,
+            node.category,
+            node.url,
+            node.excerpt,
+            node.via,
+            ...node.incoming.map((e) => e.label),
+          ].join(' ');
+          if (text.toLowerCase().includes(query)) results.append(jump(node));
+        }
+        if (!results.childElementCount) results.append(element('p', 'No results found'));
+      };
+      search.onkeydown = (event) => {
+        if (event.key === 'Enter') results.querySelector('button')?.click();
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          results.querySelector('button')?.focus();
+        }
+      };
+      search.onfocus = () => {
+        if (search.value) search.oninput();
+      };
+      document.addEventListener('pointerdown', (event) => {
+        if (!event.target.closest('.search')) results.hidden = true;
+      });
+      let drag = null;
+      const pointers = new Map();
+      let pinch = 0;
+      map.onpointerdown = (event) => {
+        if (event.button !== 0) return;
+        pointers.set(event.pointerId, event);
+        const el = event.target.closest('.node');
+        const node = el ? nodes[Number(el.dataset.id)] : null;
+        drag = { node, x: event.clientX, y: event.clientY, moved: false, edge: event.target.graphEdge };
+        if (pointers.size === 2) {
+          const [a, b] = pointers.values();
+          pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+          drag.moved = true;
+        }
+        tip.hidden = true;
+        hovered = null;
+        map.setPointerCapture(event.pointerId);
+      };
+      map.onpointermove = (event) => {
+        if (!drag || !pointers.has(event.pointerId)) return;
+        pointers.set(event.pointerId, event);
+        if (pointers.size === 2) {
+          const [a, b] = pointers.values(),
+            box = map.getBoundingClientRect();
+          const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+          zoom(
+            distance / Math.max(pinch, 1),
+            (a.clientX + b.clientX) / 2 - box.left,
+            (a.clientY + b.clientY) / 2 - box.top,
+          );
+          pinch = distance;
+          return;
+        }
+        const dx = event.clientX - drag.x,
+          dy = event.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+        drag.moved = true;
+        map.classList.add('dragging');
+        if (drag.node) {
+          const node = drag.node;
+          const x = node.x + dx / scale,
+            y = node.y + dy / scale;
+          if (
+            !nodes.some(
+              (other) =>
+                node !== other &&
+                Math.hypot(x - other.x, y - other.y) * scale < node.radius + other.radius + 9,
+            )
+          ) {
+            node.x = x;
+            node.y = y;
+          } else return;
+        } else {
+          panX += dx;
+          panY += dy;
+        }
+        drag.x = event.clientX;
+        drag.y = event.clientY;
+        draw();
+      };
+      map.onpointerup = map.onpointercancel = (event) => {
+        pointers.delete(event.pointerId);
+        if (drag?.moved) {
+          measureClearance();
+          draw();
+        }
+        if (drag && !drag.moved && event.type === 'pointerup') {
+          const target = drag.edge?.end || drag.node;
+          select(target === selected ? null : target);
+        }
+        drag = null;
+        map.classList.remove('dragging');
+      };
+      map.addEventListener(
+        'wheel',
+        (event) => {
+          event.preventDefault();
+          const box = map.getBoundingClientRect();
+          zoom(
+            Math.exp(-Math.max(-140, Math.min(140, event.deltaY)) * 0.0025),
+            event.clientX - box.left,
+            event.clientY - box.top,
+          );
+        },
+        { passive: false },
+      );
+      $('#plus').onclick = () => zoom(1.3);
+      $('#minus').onclick = () => zoom(1 / 1.3);
+      $('#fit').onclick = fit;
+      $('#reset').onclick = () => {
+        arrange();
+        measureClearance();
+        select(null);
+        fit();
+      };
+      $('#close').onclick = () => select(null);
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          results.hidden = true;
+          select(null);
+        }
+        if (event.target === search) return;
+        if (event.key === '+' || event.key === '=') zoom(1.3);
+        if (event.key === '-') zoom(1 / 1.3);
+      });
+      function resize() {
+        if (standalone) map.style.height = Math.max(390, window.innerHeight - (selected ? 300 : 110)) + 'px';
+        width = map.clientWidth;
+        height = map.clientHeight;
+        if (!nodes.length) return;
+        arrange();
+        measureClearance();
+        fit();
+      }
+      window.addEventListener('resize', resize);
+      resize();
+    </script>
+  </body>
+</html>

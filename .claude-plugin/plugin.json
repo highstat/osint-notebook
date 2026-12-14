@@ -1,0 +1,30 @@
+{
+  "name": "osint-notebook",
+  "version": "0.3.2",
+  "description": "Research public sources, verify local evidence and check your own Telegram messages for accidental disclosures.",
+  "author": {
+    "name": "highstat",
+    "url": "https://github.com/highstat"
+  },
+  "license": "MIT",
+  "mcpServers": {
+    "osint": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--locked",
+        "--project",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "${CLAUDE_PLUGIN_ROOT}/server.py"
+      ]
+    }
+  },
+  "network": {
+    "hosts": [
+      "api.github.com",
+      "pypi.org",
+      "files.pythonhosted.org"
+    ]
+  },
+  "repository": "https://github.com/highstat/osint-notebook"
+}
