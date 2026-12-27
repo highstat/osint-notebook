@@ -1,0 +1,31 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+      - name: Install Graphviz for export tests
+        if: runner.os == 'Linux'
+        # Graphviz 14 on Debian/Ubuntu ships the neato engine as a separate package.
+        run: |
+          sudo apt-get update && sudo apt-get install -y graphviz
+          sudo apt-get install -y libgvplugin-neato-layout8 || sudo apt-get install -y libgvplugin-neato-layout || true
+          sudo dot -c
+          echo 'graph{a--b}' | neato -Tplain > /dev/null
+      - name: Test on Python 3.11
+        env:
+          UV_PYTHON: '3.11'
+        run: uv run --locked python -m unittest discover -s tests -v
+      - name: Test on Python 3.14
+        env:
+          UV_PYTHON: '3.14'
+        run: uv run --locked python -m unittest discover -s tests -v
